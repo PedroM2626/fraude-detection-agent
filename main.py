@@ -1,7 +1,8 @@
 import os
 import base64
 import tempfile
-from openai import AzureOpenAI
+import logging
+from openai import AzureOpenAI, OpenAI, OpenAIError
 from dotenv import load_dotenv
 from fastapi import FastAPI, UploadFile, Form, File
 from fastapi.responses import JSONResponse
@@ -11,15 +12,23 @@ from fastapi.middleware.cors import CORSMiddleware
 env_path = Path(__file__).resolve(strict=True).parent / ".env"
 load_dotenv(dotenv_path=env_path)
 
-# Carregar as variáveis de ambiente do arquivo .env
+# Carregar as variáveis de ambiente
+OPENAI_API_TYPE = os.getenv("OPENAI_API_TYPE", "azure") # 'azure' ou 'openai'
 AZURE_OPENAI_API_KEY = os.getenv("AZURE_OPENAI_API_KEY")
 AZURE_OPENAI_ENDPOINT = os.getenv("AZURE_OPENAI_ENDPOINT")
 AZURE_OPENAI_API_VERSION = os.getenv("AZURE_OPENAI_API_VERSION")
 AZURE_OPENAI_DEPLOYMENT_NAME = os.getenv("AZURE_OPENAI_DEPLOYMENT_NAME")
 
+OPENAI_API_KEY = os.getenv("OPENAI_API_KEY")
+OPENAI_BASE_URL = os.getenv("OPENAI_BASE_URL")
+
 
 # Configuração do FastAPI
-app = FastAPI()
+app = FastAPI(
+    title="Detecção de Fraudes com Agentes de IA",
+    description="API para análise de ameaças em diagramas de arquitetura usando modelos de IA (Azure OpenAI ou OpenAI padrão).",
+    version="1.0.0",
+)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],  # Permitir todas as origens
@@ -29,11 +38,25 @@ app.add_middleware(
 )
 
 # Configuração do cliente OpenAI
-client = AzureOpenAI(
-    api_key=AZURE_OPENAI_API_KEY,
-    azure_endpoint= AZURE_OPENAI_ENDPOINT,
-    api_version=AZURE_OPENAI_API_VERSION,
-    azure_deployment=AZURE_OPENAI_DEPLOYMENT_NAME)
+client = None
+if OPENAI_API_TYPE == "azure":
+    if not all([AZURE_OPENAI_API_KEY, AZURE_OPENAI_ENDPOINT, AZURE_OPENAI_API_VERSION, AZURE_OPENAI_DEPLOYMENT_NAME]):
+        raise ValueError("Variáveis de ambiente do Azure OpenAI não configuradas corretamente.")
+    client = AzureOpenAI(
+        api_key=AZURE_OPENAI_API_KEY,
+        azure_endpoint=AZURE_OPENAI_ENDPOINT,
+        api_version=AZURE_OPENAI_API_VERSION,
+        azure_deployment=AZURE_OPENAI_DEPLOYMENT_NAME
+    )
+elif OPENAI_API_TYPE == "openai":
+    if not OPENAI_API_KEY:
+        raise ValueError("Variável de ambiente OPENAI_API_KEY não configurada para o cliente OpenAI padrão.")
+    client = OpenAI(
+        api_key=OPENAI_API_KEY,
+        base_url=OPENAI_BASE_URL if OPENAI_BASE_URL else "https://api.openai.com/v1"
+    )
+else:
+    raise ValueError("OPENAI_API_TYPE inválido. Use 'azure' ou 'openai'.")
 
 def criar_prompt_modelo_ameacas(tipo_aplicacao, 
                                 autenticacao, 
@@ -113,7 +136,14 @@ def criar_prompt_modelo_ameacas(tipo_aplicacao,
 
     return prompt
 
-@app.post("/analisar_ameacas")
+# Configuração de logging
+logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
+
+@app.post(
+    "/analisar_ameacas",
+    summary="Analisa um diagrama de arquitetura para identificar ameaças STRIDE",
+    description="Recebe um diagrama de arquitetura (imagem) e detalhes da aplicação para gerar um modelo de ameaças STRIDE e sugestões de melhoria."
+)
 async def analisar_ameacas(
     imagem: UploadFile = File(...),
     tipo_aplicacao: str = Form(...),
@@ -123,6 +153,7 @@ async def analisar_ameacas(
     descricao_aplicacao: str = Form(...)
 ):
     try:
+        logging.info("Requisição recebida para analisar ameaças.")
         
         print(imagem)
         # Criar o prompt para o modelo de ameaças
@@ -168,12 +199,20 @@ async def analisar_ameacas(
             presence_penalty=0,
             stop=None,
             stream= False,
-            model= AZURE_OPENAI_DEPLOYMENT_NAME
+            model= AZURE_OPENAI_DEPLOYMENT_NAME if OPENAI_API_TYPE == "azure" else "gpt-4o"
         )
         os.remove(temp_file_path)  # Remover o arquivo temporário após o uso
+        logging.info("Análise de ameaças concluída com sucesso.")
 
         # Retornar a resposta do modelo
         return JSONResponse(content=response.to_dict(), status_code=200)
 
+    except OpenAIError as e:
+        logging.error(f"Erro na comunicação com a API OpenAI: {e}")
+        return JSONResponse(content={"error": f"Erro na comunicação com a API OpenAI: {e}"}, status_code=500)
+    except ValueError as e:
+        logging.warning(f"Erro de validação de entrada: {e}")
+        return JSONResponse(content={"error": str(e)}, status_code=400)
     except Exception as e:
-        return JSONResponse(content={"error": str(e)}, status_code=500)
+        logging.error(f"Erro interno do servidor: {e}", exc_info=True)
+        return JSONResponse(content={"error": "Ocorreu um erro interno no servidor."}, status_code=500)

@@ -46,16 +46,30 @@ cd fraude-detection-agent
 4.  **Variáveis de Ambiente**: Crie um arquivo `.env` na raiz do projeto com as seguintes variáveis. Você pode usar o `.env.example` como base.
 
     ```env
+    OPENAI_API_TYPE=azure # Use 'azure' para Azure OpenAI ou 'openai' para OpenAI padrão
+
+    # Se OPENAI_API_TYPE=azure
     AZURE_OPENAI_API_KEY=sua_chave_api_aqui
     AZURE_OPENAI_ENDPOINT=https://seu-endpoint.openai.azure.com/
     AZURE_OPENAI_API_VERSION=2023-05-15
     AZURE_OPENAI_DEPLOYMENT_NAME=nome-do-seu-deployment
+
+    # Se OPENAI_API_TYPE=openai
+    OPENAI_API_KEY=sua_chave_api_aqui
+    OPENAI_BASE_URL=https://api.openai.com/v1 # Opcional, se usar um endpoint customizado
     ```
 5.  **Execute o backend**:
     ```bash
     uvicorn main:app --reload --host 0.0.0.0 --port 8001
     ```
     O backend estará disponível em `http://localhost:8001`.
+
+### Documentação da API
+
+Com o servidor backend rodando, você pode acessar a documentação interativa da API nos seguintes endpoints:
+
+*   **Swagger UI:** `http://localhost:8001/docs`
+*   **ReDoc:** `http://localhost:8001/redoc`
 
 ### 4. Configuração do Frontend
 
@@ -65,15 +79,62 @@ cd fraude-detection-agent
 
 ### 5. Tratamento de Erros
 
-O projeto inclui tratamento de erros básico para as chamadas da API. Erros serão logados e retornados ao frontend de forma amigável.
+O backend agora inclui um tratamento de erros aprimorado e logging detalhado para facilitar a depuração e monitoramento. Erros específicos da API OpenAI e erros de validação de entrada são tratados separadamente, e erros internos do servidor são registrados com informações adicionais.
 
 ### 6. Testes
 
-*   **Testes Unitários**: (Ainda a serem implementados)
-*   **Testes de Integração**: (Ainda a serem implementados)
-*   **Testes de Aceitação**: (Ainda a serem implementados)
+*   **Testes Unitários**: Os testes unitários para o backend (FastAPI) foram implementados usando `pytest`. Para executá-los, navegue até a raiz do projeto e execute:
 
-## Estrutura do Projeto
+    ```bash
+    pytest tests/test_main.py
+    ```
+
+*   **Testes de Integração**: Os testes de integração para o backend (FastAPI) foram implementados usando `pytest` e `httpx`. Para executá-los, navegue até a raiz do projeto e execute:
+
+    ```bash
+    pytest tests/test_integration.py
+    ```
+
+*   **Testes de Aceitação**: Os testes de aceitação para o backend (FastAPI) foram implementados usando `pytest` e `httpx`. Para executá-los, navegue até a raiz do projeto e execute:
+
+    ```bash
+    pytest tests/test_acceptance.py
+    ```
+
+## Containerização com Docker
+
+Para facilitar a implantação e o ambiente de desenvolvimento, o projeto inclui um `Dockerfile`.
+
+**Nota**: Não é necessário montar a imagem Docker neste momento, conforme solicitado.
+
+### Como usar o Dockerfile (sem montar a imagem):
+
+1.  Certifique-se de ter o Docker instalado em sua máquina.
+2.  Navegue até a raiz do projeto onde o `Dockerfile` está localizado.
+3.  O `Dockerfile` define o ambiente necessário para a aplicação, incluindo as dependências Python.
+
+O `Dockerfile` realiza as seguintes etapas:
+
+*   Usa a imagem base `python:3.9-slim-buster`.
+*   Define o diretório de trabalho `/app`.
+*   Copia o arquivo `requirements.txt` e instala as dependências.
+*   Copia o restante do código da aplicação para o contêiner.
+*   Expõe a porta `8000`.
+*   Define o comando para iniciar a aplicação usando `uvicorn`.
+
+Para construir a imagem (se você tiver espaço disponível no futuro):
+
+```bash
+docker build -t fraude-detection-api .
+```
+
+Para executar o contêiner (se a imagem estiver construída):
+
+```bash
+docker run -p 8000:8000 fraude-detection-api
+```
+
+
 
 ```
 fraude-detection-agent/
