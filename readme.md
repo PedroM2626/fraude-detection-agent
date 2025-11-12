@@ -115,7 +115,7 @@ Para facilitar a implantação e o ambiente de desenvolvimento, o projeto inclui
 
 O `Dockerfile` realiza as seguintes etapas:
 
-*   Usa a imagem base `python:3.9-slim-buster`.
+*   Usa a imagem base `python:3.12-slim-bookworm`.
 *   Define o diretório de trabalho `/app`.
 *   Copia o arquivo `requirements.txt` e instala as dependências.
 *   Copia o restante do código da aplicação para o contêiner.
